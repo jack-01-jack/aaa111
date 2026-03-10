@@ -38,8 +38,8 @@ import { postToIframe, isTrustedMessage } from "../../core/iframe-messaging.js";
 const MODULE_KEY = 'novelDraw';
 const SERVER_FILE_KEY = 'settings';
 const HTML_PATH = `${extensionFolderPath}/modules/novel-draw/novel-draw.html`;
-const NOVELAI_IMAGE_API = 'https://image.novelai.net/ai/generate-image';
-const CONFIG_VERSION = 4;
+const SD_IMAGE_API = 'https://sd.exacg.cc/api/v1/generate_image';
+const CONFIG_VERSION = 5;
 const MAX_SEED = 0xFFFFFFFF;
 const API_TEST_TIMEOUT = 15000;
 const PLACEHOLDER_REGEX = /\[image:([a-z0-9\-_]+)\]/gi;
@@ -61,14 +61,12 @@ const ErrorType = {
 };
 
 const DEFAULT_PARAMS_PRESET = {
-    id: '', name: '默认 (V4.5 Full)',
+    id: '', name: '默认',
     positivePrefix: 'best quality, amazing quality, very aesthetic, absurdres,',
     negativePrefix: 'lowres, bad anatomy, bad hands, missing fingers, extra digits, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry',
     params: {
-        model: 'nai-diffusion-4-5-full', sampler: 'k_euler_ancestral', scheduler: 'karras',
-        steps: 28, scale: 6, width: 1216, height: 832, seed: -1,
-        qualityToggle: true, autoSmea: false, ucPreset: 0, cfg_rescale: 0,
-        variety_boost: false, sm: false, sm_dyn: false, decrisper: false,
+        model_index: 0,
+        steps: 20, scale: 7, width: 512, height: 512, seed: -1,
     },
 };
 
@@ -224,6 +222,32 @@ function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').repla
 
 function escapeRegexChars(str) { return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
+function normalizeMimeType(mimeType) {
+    const raw = String(mimeType || '').toLowerCase().trim();
+    if (raw === 'image/jpg') return 'image/jpeg';
+    if (!raw.startsWith('image/')) return 'image/png';
+    return raw;
+}
+
+function mimeToExtension(mimeType) {
+    const normalized = normalizeMimeType(mimeType);
+    if (normalized === 'image/jpeg') return 'jpg';
+    if (normalized === 'image/webp') return 'webp';
+    if (normalized === 'image/gif') return 'gif';
+    return 'png';
+}
+
+function buildDataUrl(base64, mimeType) {
+    return `data:${normalizeMimeType(mimeType)};base64,${base64}`;
+}
+
+function getPreviewUrl(preview) {
+    if (!preview) return '';
+    if (preview.savedUrl) return preview.savedUrl;
+    if (!preview.base64) return '';
+    return buildDataUrl(preview.base64, preview.mimeType);
+}
+
 function getChatCharacterName() {
     const ctx = getContext();
     if (ctx.groupId) return String(ctx.groups?.[ctx.groupId]?.id ?? 'group');
@@ -334,6 +358,17 @@ function normalizeSettings(saved) {
         merged.paramsPresets = [{ ...JSON.parse(JSON.stringify(DEFAULT_PARAMS_PRESET)), id }];
         merged.selectedParamsPresetId = id;
     }
+
+    merged.paramsPresets = merged.paramsPresets.map(preset => {
+        const next = { ...preset, params: { ...(preset?.params || {}) } };
+        if (!Number.isFinite(Number(next.params.model_index))) {
+            next.params.model_index = DEFAULT_PARAMS_PRESET.params.model_index;
+        } else {
+            next.params.model_index = Number(next.params.model_index);
+        }
+        return next;
+    });
+
     if (!merged.selectedParamsPresetId) merged.selectedParamsPresetId = merged.paramsPresets[0]?.id;
     if (!Number.isFinite(Number(merged.updatedAt))) merged.updatedAt = 0;
 
@@ -517,21 +552,52 @@ function assembleCharacterPrompts(sceneChars, knownCharacters) {
 // NovelAI API
 // ═══════════════════════════════════════════════════════════════════════════
 
+async function blobToBase64(blob) {
+    return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            const result = String(reader.result || '');
+            const base64 = result.includes(',') ? result.split(',')[1] : result;
+            resolve({
+                base64,
+                mimeType: normalizeMimeType(blob?.type)
+            });
+        };
+        reader.onerror = () => reject(new NovelDrawError('图片解析失败', ErrorType.PARSE));
+        reader.readAsDataURL(blob);
+    });
+}
+
 async function testApiConnection(apiKey) {
     if (!apiKey) throw new NovelDrawError('请填写 API Key', ErrorType.AUTH);
     const controller = new AbortController();
     const tid = setTimeout(() => controller.abort(), API_TEST_TIMEOUT);
     try {
-        const res = await fetch(NOVELAI_IMAGE_API, {
+        const res = await fetch(SD_IMAGE_API, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: 'test', model: 'nai-diffusion-3', action: 'generate', parameters: { width: 64, height: 64, steps: 1 } }),
+            body: JSON.stringify({
+                prompt: 'test image',
+                negative_prompt: '',
+                width: 64,
+                height: 64,
+                steps: 1,
+                cfg: 1,
+                model_index: 0,
+                seed: -1,
+            }),
             signal: controller.signal,
         });
         clearTimeout(tid);
+
+        let json = null;
+        try { json = await res.json(); } catch {}
+
         if (res.status === 401) throw new NovelDrawError('API Key 无效', ErrorType.AUTH);
-        if (res.status === 400 || res.status === 402 || res.ok) return { success: true };
-        throw new NovelDrawError(`返回: ${res.status}`, ErrorType.NETWORK);
+        if (res.ok && json?.success) return { success: true };
+
+        const msg = json?.error || json?.message || `返回: ${res.status}`;
+        throw parseApiError(res.status, msg);
     } catch (e) {
         clearTimeout(tid);
         throw handleFetchError(e);
@@ -540,107 +606,26 @@ async function testApiConnection(apiKey) {
 
 function buildNovelAIRequestBody({ scene, characterPrompts, negativePrompt, params }) {
     const dp = DEFAULT_PARAMS_PRESET.params;
-    const width = params?.width ?? dp.width;
-    const height = params?.height ?? dp.height;
-    const seed = (params?.seed >= 0) ? params.seed : Math.floor(Math.random() * (MAX_SEED + 1));
-    const modelName = params?.model ?? dp.model;
-    const isV3 = modelName.includes('nai-diffusion-3') || modelName.includes('furry-3');
-    const isV45 = modelName.includes('nai-diffusion-4-5');
+    const width = Number(params?.width ?? dp.width);
+    const height = Number(params?.height ?? dp.height);
+    const steps = Number(params?.steps ?? dp.steps);
+    const cfg = Number(params?.scale ?? dp.scale);
+    const modelIndex = Number(params?.model_index ?? dp.model_index ?? 0);
+    const seed = Number.isFinite(Number(params?.seed)) ? Number(params?.seed) : -1;
 
-    if (isV3) {
-        const allCharPrompts = characterPrompts.map(cp => cp.prompt).filter(Boolean).join(', ');
-        const fullPrompt = scene ? `${scene}, ${allCharPrompts}` : allCharPrompts;
-        const allNegative = [negativePrompt, ...characterPrompts.map(cp => cp.uc)].filter(Boolean).join(', ');
-
-        return {
-            action: 'generate',
-            input: String(fullPrompt || ''),
-            model: modelName,
-            parameters: {
-                width, height,
-                scale: params?.scale ?? dp.scale,
-                seed,
-                sampler: params?.sampler ?? dp.sampler,
-                noise_schedule: params?.scheduler ?? dp.scheduler,
-                steps: params?.steps ?? dp.steps,
-                n_samples: 1,
-                negative_prompt: String(allNegative || ''),
-                ucPreset: params?.ucPreset ?? dp.ucPreset,
-                sm: params?.sm ?? dp.sm,
-                sm_dyn: params?.sm_dyn ?? dp.sm_dyn,
-                dynamic_thresholding: params?.decrisper ?? dp.decrisper,
-            },
-        };
-    }
-
-    let skipCfgAboveSigma = null;
-    if (isV45 && params?.variety_boost) {
-        skipCfgAboveSigma = Math.pow((width * height) / 1011712, 0.5) * 58;
-    }
-
-    const charCaptions = characterPrompts.map(cp => ({
-        char_caption: cp.prompt || '',
-        centers: [cp.center || { x: 0.5, y: 0.5 }]
-    }));
-
-    const negativeCharCaptions = characterPrompts.map(cp => ({
-        char_caption: cp.uc || '',
-        centers: [cp.center || { x: 0.5, y: 0.5 }]
-    }));
+    const allCharPrompts = characterPrompts.map(cp => cp.prompt).filter(Boolean).join(', ');
+    const prompt = joinTags(scene, allCharPrompts);
+    const allNegative = [negativePrompt, ...characterPrompts.map(cp => cp.uc)].filter(Boolean).join(', ');
 
     return {
-        action: 'generate',
-        input: String(scene || ''),
-        model: modelName,
-        parameters: {
-            params_version: 3,
-            width, height,
-            scale: params?.scale ?? dp.scale,
-            seed,
-            sampler: params?.sampler ?? dp.sampler,
-            noise_schedule: params?.scheduler ?? dp.scheduler,
-            steps: params?.steps ?? dp.steps,
-            n_samples: 1,
-            ucPreset: params?.ucPreset ?? dp.ucPreset,
-            qualityToggle: params?.qualityToggle ?? dp.qualityToggle,
-            autoSmea: params?.autoSmea ?? dp.autoSmea,
-            cfg_rescale: params?.cfg_rescale ?? dp.cfg_rescale,
-            dynamic_thresholding: false,
-            controlnet_strength: 1,
-            legacy: false,
-            add_original_image: true,
-            legacy_v3_extend: false,
-            use_coords: false,
-            legacy_uc: false,
-            normalize_reference_strength_multiple: true,
-            inpaintImg2ImgStrength: 1,
-            deliberate_euler_ancestral_bug: false,
-            prefer_brownian: true,
-            image_format: 'png',
-            skip_cfg_above_sigma: skipCfgAboveSigma,
-            characterPrompts: characterPrompts.map(cp => ({
-                prompt: cp.prompt || '',
-                uc: cp.uc || '',
-                center: cp.center || { x: 0.5, y: 0.5 },
-                enabled: true
-            })),
-            v4_prompt: {
-                caption: {
-                    base_caption: String(scene || ''),
-                    char_captions: charCaptions
-                },
-                use_coords: false,
-                use_order: true
-            },
-            v4_negative_prompt: {
-                caption: {
-                    base_caption: String(negativePrompt || ''),
-                    char_captions: negativeCharCaptions
-                },
-                legacy_uc: false
-            },
-            negative_prompt: String(negativePrompt || ''),
-        },
+        prompt: String(prompt || ''),
+        negative_prompt: String(allNegative || ''),
+        width,
+        height,
+        steps,
+        cfg,
+        model_index: modelIndex,
+        seed,
     };
 }
 
@@ -672,7 +657,7 @@ async function generateNovelImage({ scene, characterPrompts, negativePrompt, par
     try {
         if (signal?.aborted) throw new NovelDrawError('已取消', ErrorType.UNKNOWN);
 
-        const res = await fetch(NOVELAI_IMAGE_API, {
+        const res = await fetch(SD_IMAGE_API, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.apiKey}` },
             signal: controller.signal,
@@ -683,11 +668,28 @@ async function generateNovelImage({ scene, characterPrompts, negativePrompt, par
                 params: finalParams
             })),
         });
-        if (!res.ok) throw parseApiError(res.status, await res.text().catch(() => ''));
-        const buffer = await res.arrayBuffer();
-        const base64 = await extractImageFromZip(buffer);
+
+        let json = null;
+        try { json = await res.json(); } catch {}
+
+        if (!res.ok) {
+            const errText = json?.error || json?.message || '';
+            throw parseApiError(res.status, errText);
+        }
+
+        const imageUrl = json?.data?.image_url;
+        if (!imageUrl) {
+            const errText = json?.error || json?.message || '返回中缺少 image_url';
+            throw new NovelDrawError(errText, ErrorType.PARSE);
+        }
+
+        const imgRes = await fetch(imageUrl, { signal: controller.signal });
+        if (!imgRes.ok) throw parseApiError(imgRes.status, await imgRes.text().catch(() => ''));
+
+        const imgBlob = await imgRes.blob();
+        const imageData = await blobToBase64(imgBlob);
         console.log(`[NovelDraw] 完成 ${Date.now() - t0}ms`);
-        return base64;
+        return imageData;
     } catch (e) {
         if (signal?.aborted) throw new NovelDrawError('已取消', ErrorType.UNKNOWN);
         throw handleFetchError(e);
@@ -895,7 +897,7 @@ async function navigateToImage(container, targetIndex) {
 
     await new Promise(r => setTimeout(r, 200));
 
-    const newUrl = targetPreview.savedUrl || `data:image/png;base64,${targetPreview.base64}`;
+    const newUrl = getPreviewUrl(targetPreview);
     imgEl.src = newUrl;
     container.dataset.imgId = targetPreview.imgId;
     container.dataset.tags = escapeHtml(targetPreview.tags || '');
@@ -1099,7 +1101,7 @@ async function handleImageClick(container) {
         onUse: (sid, msgId, selected, historyCount) => {
             const cont = document.querySelector(`.xb-nd-img[data-slot-id="${sid}"]`);
             if (cont) {
-                cont.querySelector('img').src = selected.savedUrl || `data:image/png;base64,${selected.base64}`;
+                cont.querySelector('img').src = getPreviewUrl(selected);
                 cont.dataset.imgId = selected.imgId;
                 cont.dataset.tags = escapeHtml(selected.tags || '');
                 cont.dataset.positive = escapeHtml(selected.positive || '');
@@ -1120,7 +1122,7 @@ async function handleImageClick(container) {
             const cont = document.querySelector(`.xb-nd-img[data-slot-id="${sid}"]`);
             if (cont && cont.dataset.imgId === deletedImgId && remainingPreviews.length > 0) {
                 const latest = remainingPreviews[0];
-                cont.querySelector('img').src = latest.savedUrl || `data:image/png;base64,${latest.base64}`;
+                cont.querySelector('img').src = getPreviewUrl(latest);
                 cont.dataset.imgId = latest.imgId;
                 setImageState(cont, latest.savedUrl ? ImageState.SAVED : ImageState.PREVIEW);
             }
@@ -1279,6 +1281,7 @@ async function saveEditedTags(container) {
             slotId: originalPreview.slotId || slotId,
             messageId,
             base64: originalPreview.base64,
+            mimeType: originalPreview.mimeType,
             tags: newSceneTags,
             positive: newPositive,
             savedUrl: originalPreview.savedUrl,
@@ -1346,7 +1349,7 @@ async function refreshSingleImage(container) {
 
         const scene = joinTags(preset.positivePrefix, tags);
 
-        const base64 = await generateNovelImage({
+        const imageData = await generateNovelImage({
             scene,
             characterPrompts,
             negativePrompt,
@@ -1358,7 +1361,8 @@ async function refreshSingleImage(container) {
             imgId: newImgId,
             slotId,
             messageId,
-            base64,
+            base64: imageData.base64,
+            mimeType: imageData.mimeType,
             tags,
             positive: scene,
             characterPrompts,
@@ -1366,7 +1370,7 @@ async function refreshSingleImage(container) {
         });
         await setSlotSelection(slotId, newImgId);
 
-        container.querySelector('img').src = `data:image/png;base64,${base64}`;
+        container.querySelector('img').src = buildDataUrl(imageData.base64, imageData.mimeType);
         container.dataset.imgId = newImgId;
         container.dataset.positive = escapeHtml(scene);
         container.dataset.currentIndex = '0';
@@ -1395,7 +1399,8 @@ async function saveSingleImage(container) {
     setImageState(container, ImageState.SAVING);
     try {
         const charName = preview.characterName || getChatCharacterName();
-        const url = await saveBase64AsFile(preview.base64, charName, `novel_${imgId}`, 'png');
+        const ext = mimeToExtension(preview.mimeType);
+        const url = await saveBase64AsFile(preview.base64, charName, `novel_${imgId}`, ext);
         await updatePreviewSavedUrl(imgId, url);
         await setSlotSelection(slotId, imgId);
         container.querySelector('img').src = url;
@@ -1425,7 +1430,7 @@ async function deleteCurrentImage(container) {
         if (successPreviews.length > 0) {
             const latest = successPreviews[0];
             await setSlotSelection(slotId, latest.imgId);
-            container.querySelector('img').src = latest.savedUrl || `data:image/png;base64,${latest.base64}`;
+            container.querySelector('img').src = getPreviewUrl(latest);
             container.dataset.imgId = latest.imgId;
             container.dataset.tags = escapeHtml(latest.tags || '');
             container.dataset.positive = escapeHtml(latest.positive || '');
@@ -1489,7 +1494,7 @@ async function retryFailedImage(container) {
             }));
         }
 
-        const base64 = await generateNovelImage({
+        const imageData = await generateNovelImage({
             scene,
             characterPrompts,
             negativePrompt,
@@ -1501,7 +1506,8 @@ async function retryFailedImage(container) {
             imgId: newImgId,
             slotId,
             messageId,
-            base64,
+            base64: imageData.base64,
+            mimeType: imageData.mimeType,
             tags: tags || '',
             positive: scene,
             characterPrompts,
@@ -1513,7 +1519,7 @@ async function retryFailedImage(container) {
         const imgHtml = buildImageHtml({
             slotId,
             imgId: newImgId,
-            url: `data:image/png;base64,${base64}`,
+            url: buildDataUrl(imageData.base64, imageData.mimeType),
             tags: tags || '',
             positive: scene,
             messageId,
@@ -1642,7 +1648,7 @@ async function renderPreviewsForMessage(messageId) {
                     errorMessage: displayData.failedInfo?.errorMessage || ErrorType.CACHE_LOST.desc
                 });
             } else if (displayData.hasData && displayData.preview) {
-                const url = displayData.preview.savedUrl || `data:image/png;base64,${displayData.preview.base64}`;
+                const url = getPreviewUrl(displayData.preview);
                 replacementHtml = buildImageHtml({
                     slotId,
                     imgId: displayData.preview.imgId,
@@ -1809,7 +1815,7 @@ async function generateAndInsertImages({ messageId, onStateChange, skipLock = fa
             const tagsForStore = task.scene;
 
             try {
-                const base64 = await generateNovelImage({
+                const imageData = await generateNovelImage({
                     scene,
                     characterPrompts,
                     negativePrompt: preset.negativePrefix || '',
@@ -1821,7 +1827,8 @@ async function generateAndInsertImages({ messageId, onStateChange, skipLock = fa
                     imgId,
                     slotId,
                     messageId,
-                    base64,
+                    base64: imageData.base64,
+                    mimeType: imageData.mimeType,
                     tags: tagsForStore,
                     positive: scene,
                     characterPrompts,
@@ -2399,7 +2406,8 @@ async function handleFrameMessage(event) {
                     break;
                 }
                 const charName = preview.characterName || getChatCharacterName();
-                const url = await saveBase64AsFile(preview.base64, charName, `novel_${data.imgId}`, 'png');
+                const ext = mimeToExtension(preview.mimeType);
+                const url = await saveBase64AsFile(preview.base64, charName, `novel_${data.imgId}`, ext);
                 await updatePreviewSavedUrl(data.imgId, url);
                 {
                     const iframe = document.getElementById('xiaobaix-novel-draw-iframe');
@@ -2472,10 +2480,10 @@ async function handleFrameMessage(event) {
                 const preset = getActiveParamsPreset();
                 const tags = (typeof data.tags === 'string' && data.tags.trim()) ? data.tags.trim() : '1girl, smile';
                 const scene = joinTags(preset?.positivePrefix, tags);
-                const base64 = await generateNovelImage({ scene, characterPrompts: [], negativePrompt: preset?.negativePrefix || '', params: preset?.params || {} });
+                const imageData = await generateNovelImage({ scene, characterPrompts: [], negativePrompt: preset?.negativePrefix || '', params: preset?.params || {} });
                 {
                     const iframe = document.getElementById('xiaobaix-novel-draw-iframe');
-                    if (iframe) postToIframe(iframe, { type: 'TEST_RESULT', url: `data:image/png;base64,${base64}` }, 'LittleWhiteBox-NovelDraw');
+                    if (iframe) postToIframe(iframe, { type: 'TEST_RESULT', url: buildDataUrl(imageData.base64, imageData.mimeType) }, 'LittleWhiteBox-NovelDraw');
                 }
                 postStatus('success', `完成 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
             } catch (e) {

@@ -185,13 +185,17 @@ async function doGenerateImage(tags) {
     
     const scene = [paramsPreset.positivePrefix, tags].filter(Boolean).join(', ');
     
-    const base64 = await novelDraw.generateNovelImage({
+    const imageData = await novelDraw.generateNovelImage({
         scene,
         characterPrompts: [],
         negativePrompt: paramsPreset.negativePrefix || '',
         params: paramsPreset.params || {}
     });
-    
+    const base64 = typeof imageData === 'string' ? imageData : imageData?.base64;
+    if (!base64) {
+        throw new Error('图片数据为空');
+    }
+
     await saveToCache(tags, base64);
     return base64;
 }

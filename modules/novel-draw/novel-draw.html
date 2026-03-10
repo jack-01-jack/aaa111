@@ -505,41 +505,32 @@ select.input { cursor: pointer; }
                 </div>
                 
                 <div class="card">
-                    <div class="card-title">模型与采样</div>
+                    <div class="card-title">模型</div>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">模型</label>
                             <select id="nd_model_sel" class="input">
-                                <option value="nai-diffusion-4-5-full">NAI V4.5 Full</option>
-                                <option value="nai-diffusion-4-5-curated">NAI V4.5 Curated</option>
-                                <option value="nai-diffusion-4-full">NAI V4 Full</option>
-                                <option value="nai-diffusion-3">NAI V3</option>
-                                <option value="nai-diffusion-furry-3">Furry V3</option>
-                                <option value="custom">自定义...</option>
+                                <option value="0">0 - Miaomiao Harem vPred Dogma 1.1</option>
+                                <option value="1">1 - MiaoMiao Pixel 像素 1.0</option>
+                                <option value="2">2 - NoobAIXL V1.1</option>
+                                <option value="3">3 - illustrious_pencil 融合</option>
+                                <option value="4">4 - [自然语言文生图]Z-Image</option>
+                                <option value="5">5 - [全新模型]MiaoMiao RealSkin EPS 1.3</option>
+                                <option value="6">6 - [全新模型]Newbie exp 0.1</option>
+                                <option value="7">7 - [全新模型-服务器2]Newbie exp 0.1</option>
+                                <option value="8">8 - [全新模型]MiaoMiao RealSkin vPred 1.1</option>
+                                <option value="9">9 - [新服开放]MiaoMiao RealSkin vPred 1.0</option>
+                                <option value="10">10 - [全新模型]Wainsfw illustrious v16</option>
+                                <option value="11">11 - [新服开放]Wainsfw illustrious v15</option>
+                                <option value="12">12 - [新服开放]MiaoMiao Harem 1.75</option>
+                                <option value="13">13 - [新服开放]MiaoMiao Harem 1.6G</option>
+                                <option value="14">14 - (testa)服务器1 Wainsfw Illustrious v13</option>
+                                <option value="15">15 - (testa)服务器2 Wainsfw Illustrious v13</option>
+                                <option value="16">16 - (testa) Wainsfw Illustrious v11</option>
+                                <option value="17">17 - (testa)真人模型Nsfw-Real</option>
+                                <option value="18">18 - Qwen Image Edit版（暂不接入）</option>
+                                <option value="19">19 - Qwen Image Edit2511版</option>
                             </select>
-                            <input id="nd_model" type="text" class="input hidden" placeholder="模型ID" style="margin-top:6px;">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">采样器</label>
-                            <select id="nd_sampler_sel" class="input">
-                                <option value="k_euler_ancestral">Euler Ancestral</option>
-                                <option value="k_euler">Euler</option>
-                                <option value="k_dpmpp_2m">DPM++ 2M</option>
-                                <option value="k_dpmpp_sde">DPM++ SDE</option>
-                                <option value="ddim">DDIM</option>
-                                <option value="custom">自定义...</option>
-                            </select>
-                            <input id="nd_sampler" type="text" class="input hidden" style="margin-top:6px;">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">调度器</label>
-                            <select id="nd_scheduler_sel" class="input">
-                                <option value="native">Native</option>
-                                <option value="karras">Karras</option>
-                                <option value="exponential">Exponential</option>
-                                <option value="custom">自定义...</option>
-                            </select>
-                            <input id="nd_scheduler" type="text" class="input hidden" style="margin-top:6px;">
                         </div>
                     </div>
                 </div>
@@ -550,11 +541,11 @@ select.input { cursor: pointer; }
                         <div class="form-group">
                             <label class="form-label">尺寸预设</label>
                             <select id="nd_size_preset" class="input">
+                                <option value="512x512">512×512</option>
+                                <option value="768x768">768×768</option>
+                                <option value="1024x1024">1024×1024</option>
                                 <option value="832x1216">832×1216 竖图</option>
                                 <option value="1216x832">1216×832 横图</option>
-                                <option value="1024x1024">1024×1024 方图</option>
-                                <option value="768x1280">768×1280 竖图</option>
-                                <option value="1280x768">1280×768 横图</option>
                                 <option value="custom">自定义...</option>
                             </select>
                             <div id="nd_custom_size" class="input-row hidden" style="margin-top:6px;">
@@ -565,59 +556,15 @@ select.input { cursor: pointer; }
                         <div class="form-group">
                             <label class="form-label">Steps / CFG / Seed</label>
                             <div class="input-row">
-                                <input id="nd_steps" type="number" class="input" placeholder="23" title="Steps">
-                                <input id="nd_scale" type="number" class="input" placeholder="5" title="CFG">
+                                <input id="nd_steps" type="number" class="input" placeholder="20" title="Steps">
+                                <input id="nd_scale" type="number" class="input" placeholder="7" title="CFG">
                                 <input id="nd_seed" type="number" class="input" placeholder="-1" title="Seed">
                             </div>
                         </div>
                     </div>
                 </div>
                 
-                <div class="card">
-                    <div class="card-title">增强选项</div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label class="form-label">质量增强</label>
-                            <select id="nd_quality_toggle" class="input">
-                                <option value="true">开启</option>
-                                <option value="false">关闭</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">负面预设</label>
-                            <select id="nd_uc_preset" class="input">
-                                <option value="0">Heavy</option>
-                                <option value="1">Light</option>
-                                <option value="2">Human Focus</option>
-                                <option value="3">None</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label class="form-label">自动 SMEA</label>
-                            <select id="nd_auto_smea" class="input">
-                                <option value="false">关闭</option>
-                                <option value="true">开启</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">CFG 重缩放</label>
-                            <input id="nd_cfg_rescale" type="number" class="input" value="0" min="0" max="1" step="0.05">
-                        </div>
-                    </div>
-                    <div class="form-group" style="margin-top:12px;">
-                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
-                            <input type="checkbox" id="nd_variety_boost"> 多样性增强 (V4.5)
-                        </label>
-                    </div>
-                    <div id="nd_v3_opts" class="form-group hidden" style="margin-top:12px;">
-                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" id="nd_sm"> SMEA</label>
-                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:8px;"><input type="checkbox" id="nd_sm_dyn"> SMEA 动态</label>
-                        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-top:8px;"><input type="checkbox" id="nd_decrisper"> Decrisper</label>
-                    </div>
-                </div>
-                
+
                 <div class="card" id="nd_char_card">
                     <div class="char-section-header" id="nd_char_header">
                         <div class="card-title">👥 角色标签</div>
@@ -797,22 +744,12 @@ const DEFAULTS = {
     requestDelay: { min: 15000, max: 30000 },
     cacheDays: 3,
     params: {
-        model: 'nai-diffusion-4-5-full',
-        sampler: 'k_euler_ancestral',
-        scheduler: 'karras',
-        steps: 28,
-        scale: 6,
-        width: 1216,
-        height: 832,
-        seed: -1,
-        qualityToggle: true,
-        autoSmea: false,
-        ucPreset: 0,
-        cfg_rescale: 0,
-        variety_boost: false,
-        sm: false,
-        sm_dyn: false,
-        decrisper: false
+        model_index: 0,
+        steps: 20,
+        scale: 7,
+        width: 512,
+        height: 512,
+        seed: -1
     }
 };
 
@@ -1308,64 +1245,43 @@ function applyStateToUI() {
 function applyParamsPreset() {
     const p = state.paramsPresets.find(x => x.id === state.selectedParamsPresetId) || state.paramsPresets[0];
     if (!p) return;
-    
+
     $('nd_positive').value = p.positivePrefix || '';
     $('nd_negative').value = p.negativePrefix || '';
-    
+
     const pm = p.params || {};
     const dp = DEFAULTS.params;
-    
-    setSelectOrCustom('model', pm.model || dp.model);
-    setSelectOrCustom('sampler', pm.sampler || dp.sampler);
-    setSelectOrCustom('scheduler', pm.scheduler || dp.scheduler);
-    
+
+    const modelIndex = Number.isFinite(Number(pm.model_index)) ? Number(pm.model_index) : Number(dp.model_index);
+    $('nd_model_sel').value = String(modelIndex);
+
     $('nd_steps').value = pm.steps ?? dp.steps;
     $('nd_scale').value = pm.scale ?? dp.scale;
     $('nd_seed').value = pm.seed ?? dp.seed;
     $('nd_width').value = pm.width ?? dp.width;
     $('nd_height').value = pm.height ?? dp.height;
     updateSizePreset();
-    
-    $('nd_quality_toggle').value = (pm.qualityToggle ?? dp.qualityToggle) ? 'true' : 'false';
-    $('nd_auto_smea').value = (pm.autoSmea ?? dp.autoSmea) ? 'true' : 'false';
-    $('nd_uc_preset').value = pm.ucPreset ?? dp.ucPreset;
-    $('nd_cfg_rescale').value = pm.cfg_rescale ?? dp.cfg_rescale;
-    $('nd_variety_boost').checked = pm.variety_boost ?? dp.variety_boost;
-    $('nd_sm').checked = pm.sm ?? dp.sm;
-    $('nd_sm_dyn').checked = pm.sm_dyn ?? dp.sm_dyn;
-    $('nd_decrisper').checked = pm.decrisper ?? dp.decrisper;
-    
-    updateModelOptions();
 }
 
 function applyLlmApi() {
     const api = state.llmApi || {};
     const provider = api.provider || 'st';
     const pv = providerDefaults[provider] || providerDefaults.custom;
-    
+
     $('nd_llm_provider').value = provider;
     $('nd_llm_url').value = api.url || pv.url || '';
     $('nd_llm_key').value = api.key || '';
     $('nd_use_stream').checked = state.useStream !== false;
-    $('nd_use_worldinfo').checked = state.useWorldInfo === true;    
+    $('nd_use_worldinfo').checked = state.useWorldInfo === true;
     if (pv.needManualModel) $('nd_llm_model_manual').value = api.model || '';
-    
+
     const mc = api.modelCache || [];
     const sel = $('nd_llm_model_select');
     sel.innerHTML = mc.length > 0
         ? mc.map(m => `<option value="${escapeHtml(m)}"${m === api.model ? ' selected' : ''}>${escapeHtml(m)}</option>`).join('')
         : '<option value="">请先拉取模型列表</option>';
-    
-    updateLlmProviderUI();
-}
 
-function setSelectOrCustom(kind, value) {
-    const sel = $(`nd_${kind}_sel`);
-    const input = $(`nd_${kind}`);
-    const has = [...sel.options].some(o => o.value === value);
-    sel.value = has ? value : 'custom';
-    input.classList.toggle('hidden', sel.value !== 'custom');
-    input.value = value || '';
+    updateLlmProviderUI();
 }
 
 function updateSizePreset() {
@@ -1378,35 +1294,19 @@ function updateSizePreset() {
     $('nd_custom_size').classList.toggle('hidden', sel.value !== 'custom');
 }
 
-function updateModelOptions() {
-    const model = $('nd_model_sel').value === 'custom' ? $('nd_model').value : $('nd_model_sel').value;
-    const isV3 = model.includes('nai-diffusion-3') || model.includes('furry-3');
-    $('nd_v3_opts').classList.toggle('hidden', !isV3);
-}
-
 function collectParamsPreset() {
     const p = state.paramsPresets.find(x => x.id === state.selectedParamsPresetId);
     if (!p) return;
-    
+
     p.positivePrefix = $('nd_positive').value;
     p.negativePrefix = $('nd_negative').value;
     p.params = p.params || {};
-    p.params.model = $('nd_model_sel').value === 'custom' ? $('nd_model').value : $('nd_model_sel').value;
-    p.params.sampler = $('nd_sampler_sel').value === 'custom' ? $('nd_sampler').value : $('nd_sampler_sel').value;
-    p.params.scheduler = $('nd_scheduler_sel').value === 'custom' ? $('nd_scheduler').value : $('nd_scheduler_sel').value;
-    p.params.steps = Number($('nd_steps').value) || 23;
-    p.params.scale = Number($('nd_scale').value) || 5;
+    p.params.model_index = Number($('nd_model_sel').value) || 0;
+    p.params.steps = Number($('nd_steps').value) || 20;
+    p.params.scale = Number($('nd_scale').value) || 7;
     p.params.seed = Number($('nd_seed').value);
-    p.params.width = Number($('nd_width').value) || 832;
-    p.params.height = Number($('nd_height').value) || 1216;
-    p.params.qualityToggle = $('nd_quality_toggle').value === 'true';
-    p.params.autoSmea = $('nd_auto_smea').value === 'true';
-    p.params.ucPreset = Number($('nd_uc_preset').value) || 0;
-    p.params.cfg_rescale = Number($('nd_cfg_rescale').value) || 0;
-    p.params.variety_boost = $('nd_variety_boost').checked;
-    p.params.sm = $('nd_sm').checked;
-    p.params.sm_dyn = $('nd_sm_dyn').checked;
-    p.params.decrisper = $('nd_decrisper').checked;
+    p.params.width = Number($('nd_width').value) || 512;
+    p.params.height = Number($('nd_height').value) || 512;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1557,14 +1457,9 @@ document.addEventListener('DOMContentLoaded', () => {
     $('nd_test_single').addEventListener('click', () => postToParent({ type: 'TEST_SINGLE', tags: $('nd_test_tags').value }));
     
     // ═══════════════════════════════════════════════════════════════════════
-    // 模型/采样器/调度器选择
+    // 模型选择
     // ═══════════════════════════════════════════════════════════════════════
-    ['model', 'sampler', 'scheduler'].forEach(k => {
-        $(`nd_${k}_sel`).addEventListener('change', function() {
-            $(`nd_${k}`).classList.toggle('hidden', this.value !== 'custom');
-            if (k === 'model') updateModelOptions();
-        });
-    });
+    $('nd_model_sel').addEventListener('change', () => {});
     
     // ═══════════════════════════════════════════════════════════════════════
     // 尺寸预设

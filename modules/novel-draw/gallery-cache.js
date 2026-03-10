@@ -25,6 +25,32 @@ let currentGalleryData = null;
 
 const previewCache = new Map();
 
+function normalizeMimeType(mimeType) {
+    const raw = String(mimeType || '').toLowerCase().trim();
+    if (raw === 'image/jpg') return 'image/jpeg';
+    if (!raw.startsWith('image/')) return 'image/png';
+    return raw;
+}
+
+function mimeToExtension(mimeType) {
+    const normalized = normalizeMimeType(mimeType);
+    if (normalized === 'image/jpeg') return 'jpg';
+    if (normalized === 'image/webp') return 'webp';
+    if (normalized === 'image/gif') return 'gif';
+    return 'png';
+}
+
+function buildDataUrl(base64, mimeType) {
+    return `data:${normalizeMimeType(mimeType)};base64,${base64}`;
+}
+
+function getPreviewUrl(preview) {
+    if (!preview) return '';
+    if (preview.savedUrl) return preview.savedUrl;
+    if (!preview.base64) return '';
+    return buildDataUrl(preview.base64, preview.mimeType);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // 内存缓存
 // ═══════════════════════════════════════════════════════════════════════════
@@ -178,10 +204,10 @@ export async function clearSlotSelection(slotId) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 export async function storePreview(opts) {
-    const { imgId, slotId, messageId, base64 = null, tags, positive, savedUrl = null, status = 'success', errorType = null, errorMessage = null, characterPrompts = null, negativePrompt = null } = opts;
+    const { imgId, slotId, messageId, base64 = null, mimeType = 'image/png', tags, positive, savedUrl = null, status = 'success', errorType = null, errorMessage = null, characterPrompts = null, negativePrompt = null } = opts;
     const database = await openDB();
     const ctx = getContext();
-    
+
     return new Promise((resolve, reject) => {
         try {
             const tx = database.transaction(DB_STORE, 'readwrite');
@@ -192,6 +218,7 @@ export async function storePreview(opts) {
                 chatId: ctx.chatId || (ctx.characterId || 'unknown'),
                 characterName: getChatCharacterName(),
                 base64,
+                mimeType: normalizeMimeType(mimeType),
                 tags,
                 positive,
                 savedUrl,
@@ -604,7 +631,7 @@ function renderGallery() {
     const current = previews[currentIndex];
     if (!current) return;
     
-    document.getElementById('nd-gallery-img').src = current.savedUrl || `data:image/png;base64,${current.base64}`;
+    document.getElementById('nd-gallery-img').src = getPreviewUrl(current);
     document.getElementById('nd-gallery-saved-badge').style.display = current.savedUrl ? 'block' : 'none';
     
     const reversedPreviews = previews.slice().reverse();
@@ -613,7 +640,7 @@ function renderGallery() {
     // Generated from local preview data only.
     // eslint-disable-next-line no-unsanitized/property
     thumbsContainer.innerHTML = reversedPreviews.map((p, i) => {
-        const src = p.savedUrl || `data:image/png;base64,${p.base64}`;
+        const src = getPreviewUrl(p);
         const originalIndex = previews.length - 1 - i;
         const classes = ['nd-gallery-thumb'];
         if (originalIndex === currentIndex) classes.push('active');
@@ -676,7 +703,8 @@ async function saveCurrentGalleryImage() {
     
     try {
         const charName = current.characterName || getChatCharacterName();
-        const url = await saveBase64AsFile(current.base64, charName, `novel_${current.imgId}`, 'png');
+        const ext = mimeToExtension(current.mimeType);
+        const url = await saveBase64AsFile(current.base64, charName, `novel_${current.imgId}`, ext);
         await updatePreviewSavedUrl(current.imgId, url);
         current.savedUrl = url;
         await setSlotSelection(slotId, current.imgId);
